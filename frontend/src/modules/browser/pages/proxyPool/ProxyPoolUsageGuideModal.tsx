@@ -188,7 +188,7 @@ function IPFLYGuide() {
       </div>
       <div className="grid gap-3 lg:grid-cols-4">
         <GuideCard title="1. 开本机 VPN" text="确认 127.0.0.1:7890 可出海外。" />
-        <GuideCard title="2. 选择两跳" text="入口选本机代理，出口选 IPFLY。" />
+        <GuideCard title="2. 排列节点" text="首层选本机代理，末层选 IPFLY。可添加中转，拖动调整顺序。" />
         <GuideCard title="3. 调检测超时" text="测速目标 timeoutMs 建议 10000。" />
         <GuideCard title="4. 绑定浏览器" text="IP 健康通过后再分配给实例。" />
       </div>

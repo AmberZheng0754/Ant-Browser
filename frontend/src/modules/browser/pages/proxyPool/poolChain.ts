@@ -6,11 +6,10 @@ const prefix = 'chain+pool://'
 export type PoolChainForm = {
   proxyName: string
   localPort: string
-  firstId: string
-  secondId: string
+  nodeIds: string[]
 }
 
-export const emptyPoolChain: PoolChainForm = { proxyName: '', localPort: '', firstId: '', secondId: '' }
+export const emptyPoolChain: PoolChainForm = { proxyName: '', localPort: '', nodeIds: ['', ''] }
 
 export function isChainMember(proxy: BrowserProxy) {
   const config = proxy.proxyConfig.trim()
@@ -22,9 +21,9 @@ export function parsePoolChain(proxyConfig: string, proxyName = ''): PoolChainFo
   const raw = proxyConfig.trim()
   if (!raw.toLowerCase().startsWith(prefix)) return null
   try {
-    const { firstId, secondId, localPort } = JSON.parse(decodeURIComponent(raw.slice(prefix.length)))
-    if (typeof firstId !== 'string' || typeof secondId !== 'string') return null
-    return { proxyName, firstId, secondId, localPort: localPort ? String(localPort) : '' }
+    const { firstId, secondId, nodeIds = [firstId, secondId], localPort } = JSON.parse(decodeURIComponent(raw.slice(prefix.length)))
+    if (!Array.isArray(nodeIds) || nodeIds.length < 2 || !nodeIds.every(id => typeof id === 'string')) return null
+    return { proxyName, nodeIds, localPort: localPort ? String(localPort) : '' }
   } catch {
     return null
   }
@@ -32,18 +31,28 @@ export function parsePoolChain(proxyConfig: string, proxyName = ''): PoolChainFo
 
 export function chainRoute(form: PoolChainForm, pool: BrowserProxy[]) {
   const name = (id: string) => {
+    if (!id) return '待选择'
     const proxy = pool.find(item => item.proxyId === id)
     if (!proxy || !isChainMember(proxy)) return '节点失效'
     return proxy.proxyName || id
   }
-  return [name(form.firstId), name(form.secondId)].join(' → ')
+  return form.nodeIds.map(name).join(' → ')
+}
+
+// Reorder generated route names along with the nodes, but keep custom names.
+export function editChainNodes(form: PoolChainForm, nodeIds: string[], pool: BrowserProxy[]) {
+  const proxyName = form.proxyName === chainRoute(form, pool)
+    ? chainRoute({ ...form, nodeIds }, pool)
+    : form.proxyName
+  return { proxyName, refs: { nodeIds } }
 }
 
 export function buildPoolChain(form: PoolChainForm, pool: BrowserProxy[]): ImportCandidate {
-  const { firstId, secondId } = form
-  if (firstId === secondId) throw new Error('入口和出口必须选择不同节点')
-  for (const [index, id] of [firstId, secondId].entries()) {
-    if (!pool.some(proxy => proxy.proxyId === id && isChainMember(proxy))) {
+  const { nodeIds } = form
+  if (nodeIds.length < 2) throw new Error('链式代理至少需要两个节点')
+  const available = new Set(pool.filter(isChainMember).map(proxy => proxy.proxyId))
+  for (const [index, id] of nodeIds.entries()) {
+    if (!available.delete(id)) {
       throw new Error(`请重新选择第 ${index + 1} 跳节点`)
     }
   }
@@ -54,6 +63,6 @@ export function buildPoolChain(form: PoolChainForm, pool: BrowserProxy[]): Impor
   }
   return {
     proxyName: form.proxyName.trim() || chainRoute(form, pool),
-    proxyConfig: prefix + encodeURIComponent(JSON.stringify({ firstId, secondId, localPort })),
+    proxyConfig: prefix + encodeURIComponent(JSON.stringify({ nodeIds, localPort })),
   }
 }

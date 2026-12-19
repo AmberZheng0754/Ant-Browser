@@ -9,14 +9,16 @@ import (
 	"ant-chrome/backend/internal/config"
 )
 
-// Persist references only. Resolve both against the same pool snapshot for each launch.
+// Persist references only. Resolve all hops against the same pool snapshot for each launch.
 const poolChainPrefix = "chain+pool://"
 
 type poolChain struct {
+	NodeIDs []string `json:"nodeIds"`
+	// R1/R2 stored two references separately.
 	FirstID   string `json:"firstId"`
 	SecondID  string `json:"secondId"`
 	LocalPort int    `json:"localPort,omitempty"`
-	hops      [2]config.BrowserProxy
+	hops      []config.BrowserProxy
 }
 
 func isPoolChain(src string) bool {
@@ -32,29 +34,37 @@ func resolvePoolChain(src string, pool []config.BrowserProxy, self string) (pool
 	if err != nil || json.Unmarshal([]byte(data), &c) != nil || c.LocalPort < 0 || c.LocalPort > 65535 {
 		return c, fmt.Errorf("链式代理配置无效")
 	}
-	c.FirstID, c.SecondID = strings.TrimSpace(c.FirstID), strings.TrimSpace(c.SecondID)
-	if strings.EqualFold(c.FirstID, c.SecondID) {
-		return c, fmt.Errorf("入口和出口必须选择不同节点")
+	if c.NodeIDs == nil {
+		c.NodeIDs = []string{c.FirstID, c.SecondID}
 	}
-	for i, id := range []string{c.FirstID, c.SecondID} {
+	if len(c.NodeIDs) < 2 {
+		return c, fmt.Errorf("链式代理至少需要两个节点")
+	}
+	byID := make(map[string]int, len(pool))
+	for i := range pool {
+		byID[strings.ToLower(strings.TrimSpace(pool[i].ProxyId))] = i
+	}
+	seen := make(map[string]int, len(c.NodeIDs))
+	for i, ref := range c.NodeIDs {
+		id := strings.ToLower(strings.TrimSpace(ref))
 		if id == "" || strings.EqualFold(id, strings.TrimSpace(self)) {
 			return c, fmt.Errorf("第%d跳引用无效", i+1)
 		}
-		for _, p := range pool {
-			if strings.EqualFold(strings.TrimSpace(p.ProxyId), id) {
-				c.hops[i] = p
-				break
-			}
+		if prev, ok := seen[id]; ok {
+			return c, fmt.Errorf("第%d跳与第%d跳重复，请选择不同节点", i+1, prev+1)
 		}
-		p := &c.hops[i]
-		p.ProxyConfig = normalizeNodeScheme(strings.TrimSpace(p.ProxyConfig))
-		raw := strings.ToLower(p.ProxyConfig)
-		if raw == "" || p.SourceMissing {
+		seen[id] = i
+		index, ok := byID[id]
+		if !ok || pool[index].SourceMissing {
 			return c, fmt.Errorf("第%d跳已删除或已从订阅下线，请重新选择", i+1)
 		}
-		if raw == "direct://" || strings.HasPrefix(raw, "virtual://") || strings.HasPrefix(raw, "chain+") || id == "__direct__" {
+		p := pool[index]
+		p.ProxyConfig = normalizeNodeScheme(strings.TrimSpace(p.ProxyConfig))
+		raw := strings.ToLower(p.ProxyConfig)
+		if raw == "" || raw == "direct://" || strings.HasPrefix(raw, "virtual://") || strings.HasPrefix(raw, "chain+") || id == "__direct__" {
 			return c, fmt.Errorf("第%d跳只能选择已导入的实体节点", i+1)
 		}
+		c.hops = append(c.hops, p)
 	}
 	return c, nil
 }
@@ -92,8 +102,9 @@ func (c poolChain) kernels() []string {
 	return common
 }
 
-func (c poolChain) build(engine string) ([2]map[string]any, error) {
-	var nodes [2]map[string]any
+func (c poolChain) build(engine string) ([]map[string]any, error) {
+	nodes := make([]map[string]any, len(c.hops))
+	var previous string
 	for i, p := range c.hops {
 		var err error
 		switch engine {
@@ -109,19 +120,30 @@ func (c poolChain) build(engine string) ([2]map[string]any, error) {
 		if err != nil || nodes[i] == nil {
 			return nodes, fmt.Errorf("第%d跳无法由 %s 解析，请检查协议和节点配置", i+1, engine)
 		}
-	}
-	first, second := nodes[0], nodes[1]
-	switch engine {
-	case ProxyKernelXray:
-		first["tag"], second["tag"] = "first-hop", "second-hop"
-		second["proxySettings"] = map[string]any{"tag": "first-hop", "transportLayer": true}
-	case ProxyKernelSingBox:
-		first["tag"], second["tag"] = "first-hop", "proxy-out"
-		second["detour"] = "first-hop"
-	case ProxyKernelMihomo:
-		first["name"], second["name"] = "first-hop", "second-hop"
-		delete(first, "dialer-proxy")
-		second["dialer-proxy"] = "first-hop"
+		node := nodes[i]
+		tag := fmt.Sprintf("hop-%d", i+1)
+		switch engine {
+		case ProxyKernelXray:
+			node["tag"] = tag
+			if i > 0 {
+				node["proxySettings"] = map[string]any{"tag": previous, "transportLayer": true}
+			}
+		case ProxyKernelSingBox:
+			if i == len(nodes)-1 {
+				tag = "proxy-out"
+			}
+			node["tag"] = tag
+			if i > 0 {
+				node["detour"] = previous
+			}
+		case ProxyKernelMihomo:
+			node["name"] = tag
+			delete(node, "dialer-proxy")
+			if i > 0 {
+				node["dialer-proxy"] = previous
+			}
+		}
+		previous = tag
 	}
 	return nodes, nil
 }
@@ -166,7 +188,7 @@ func chainSingBoxNode(raw string) (map[string]any, error) {
 }
 
 // Single nodes keep their existing builder. Chained engines receive the exit
-// as the default outbound and the entry as a separately named dependency.
+// as the default outbound and all preceding hops as named dependencies.
 func buildBridgeNodes(src string, pool []config.BrowserProxy, self, engine string, single func(string) (map[string]any, error)) (map[string]any, []map[string]any, int, error) {
 	if !isPoolChain(src) {
 		node, err := single(src)
@@ -180,5 +202,6 @@ func buildBridgeNodes(src string, pool []config.BrowserProxy, self, engine strin
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	return nodes[1], []map[string]any{nodes[0]}, c.LocalPort, nil
+	last := len(nodes) - 1
+	return nodes[last], nodes[:last], c.LocalPort, nil
 }

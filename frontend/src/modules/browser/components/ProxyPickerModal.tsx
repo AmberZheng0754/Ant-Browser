@@ -244,7 +244,7 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
     const refs = parsePoolChain(proxy.proxyConfig)
     if (refs) {
       setChainEditMode(true)
-      setChainEditForm({ ...INITIAL_CHAIN_EDIT_FORM, proxyName: proxy.proxyName, localPort: refs.localPort, refs: { firstId: refs.firstId, secondId: refs.secondId } })
+      setChainEditForm({ ...INITIAL_CHAIN_EDIT_FORM, proxyName: proxy.proxyName, localPort: refs.localPort, refs: { nodeIds: refs.nodeIds } })
     } else if (chainCfg) {
       setChainEditMode(true)
       setChainEditForm(toChainEditForm(proxy.proxyName || '', chainCfg))

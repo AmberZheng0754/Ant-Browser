@@ -54,7 +54,7 @@ interface ProxyPoolImportModalProps {
 const importModeTabs: Array<{ value: ProxyImportMode; label: string; hint: string }> = [
   { value: 'clash', label: 'Clash 订阅 / YAML', hint: '订阅或 Clash 节点列表' },
   { value: 'direct', label: 'HTTP / SOCKS5', hint: '单层代理或批量文本' },
-  { value: 'chain', label: '链式代理', hint: '从代理池选择入口和出口' },
+  { value: 'chain', label: '链式代理', hint: '按顺序选择入口、中转和出口' },
 ]
 
 export function ProxyPoolImportModal({
@@ -267,7 +267,7 @@ export function ProxyPoolImportModal({
                 <Input
                   value={chainImportForm.proxyName}
                   onChange={(event) => onChainImportFormChange({ proxyName: event.target.value })}
-                  placeholder="例如：双层英国链路"
+                  placeholder="留空按节点顺序命名"
                 />
               </FormItem>
               <FormItem label="本地监听端口（可选）">

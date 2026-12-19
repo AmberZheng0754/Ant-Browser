@@ -73,7 +73,7 @@ func ResolveProxyKernel(proxyConfig string, proxies []config.BrowserProxy, proxy
 			return resolution, err
 		}
 		if len(chain.kernels()) == 0 {
-			return resolution, fmt.Errorf("两跳没有共同支持的代理内核，请更换节点")
+			return resolution, fmt.Errorf("链路各跳没有共同支持的代理内核，请更换节点")
 		}
 	}
 	protocol := DetectProxyProtocol(src)

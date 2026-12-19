@@ -109,12 +109,14 @@ func BuildProxyDiagnostic(proxyConfig string, proxies []config.BrowserProxy, pro
 		}
 		result.Engine = resolution.Kernel
 		result.NodeKey = PoolBridgeKey(src, dnsServers, resolution.Kernel, proxies)
-		result.Outbounds = []interface{}{sanitizeDiagnosticMap(nodes[0]), sanitizeDiagnosticMap(nodes[1])}
+		for _, node := range nodes {
+			result.Outbounds = append(result.Outbounds, sanitizeDiagnosticMap(node))
+		}
 		result.Ok = true
 		switch result.Engine {
 		case ProxyKernelXray:
 			result.Inbound = buildXrayDiagnosticInbound()
-			result.Routes = []interface{}{map[string]any{"type": "field", "inboundTag": []string{"socks-in"}, "outboundTag": "second-hop"}}
+			result.Routes = []interface{}{map[string]any{"type": "field", "inboundTag": []string{"socks-in"}, "outboundTag": nodes[len(nodes)-1]["tag"]}}
 			if m := options.XrayMgr; m != nil {
 				result.Runtime = buildRuntimeDiagnostic(m.resolveWorkdir(result.NodeKey), "xray-config.json", "xray-stderr.log", "", "xray-error.log")
 				fillXrayBridgeState(m, result.NodeKey, &result.Runtime)

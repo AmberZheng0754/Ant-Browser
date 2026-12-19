@@ -55,7 +55,7 @@ func TestPoolChainKernelAndDirection(t *testing.T) {
 			t.Fatalf("diagnostic failed: %v", d.Errors)
 		}
 		exit := d.Outbounds[1].(map[string]any)
-		if !strings.Contains(fmt.Sprint(exit), "first-hop") {
+		if !strings.Contains(fmt.Sprint(exit), "hop-1") {
 			t.Errorf("%s exit not routed through entry", tc.engine)
 		}
 		if strings.Contains(fmt.Sprint(d.Outbounds), "test-only") || strings.Contains(fmt.Sprint(d.Outbounds), "sample") {
@@ -83,10 +83,39 @@ func TestPoolChainRejectsMissingAndRecursiveRefs(t *testing.T) {
 			t.Errorf("accepted %q", bad)
 		}
 	}
-	for _, bad := range []string{`{"firstId":"a","secondId":"a"}`, `{"firstId":"chain","secondId":"b"}`, `{"firstId":"missing","secondId":"a"}`, `{"firstId":"a","secondId":"b","localPort":65536}`, "%"} {
+	for _, bad := range []string{`{"nodeIds":[]}`, `{"nodeIds":["a"]}`, `{"nodeIds":["a","b","A"]}`, `{"nodeIds":["a","chain","b"]}`, `{"firstId":"a","secondId":"a"}`, `{"firstId":"chain","secondId":"b"}`, `{"firstId":"missing","secondId":"a"}`, `{"firstId":"a","secondId":"b","localPort":65536}`, "%"} {
 		if _, err := resolvePoolChain(poolChainPrefix+bad, pool, "chain"); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
+	}
+}
+
+func TestMultiHopPoolChain(t *testing.T) {
+	pool := poolChainFixture("http://localhost:8000", "socks5://localhost:1080")
+	pool = append(pool, config.BrowserProxy{ProxyId: "middle", ProxyConfig: "http://localhost:8080"})
+	raw := poolChainPrefix + url.PathEscape(`{"nodeIds":["b","middle","a"],"localPort":9333}`)
+	pool[2].ProxyConfig = raw
+	c, err := resolvePoolChain(raw, pool, "chain")
+	if err != nil || c.LocalPort != 9333 || len(c.hops) != 3 || c.hops[0].ProxyId != "b" || c.hops[2].ProxyId != "a" {
+		t.Fatalf("wrong order or port: %+v %v", c, err)
+	}
+	for _, stack := range []string{"xray", "mihomo"} {
+		d := BuildProxyDiagnostic("", pool, "chain", BuildDiagnosticOptions{ConnectorType: stack})
+		if !d.Ok || len(d.Outbounds) != 3 || !strings.Contains(fmt.Sprint(d.Outbounds[2]), "hop-2") {
+			t.Fatalf("incomplete diagnostic: %+v", d)
+		}
+		if stack == "xray" && !strings.Contains(fmt.Sprint(d.Routes), "hop-3") {
+			t.Fatal("wrong diagnostic exit")
+		}
+	}
+	key := PoolBridgeKey(raw, "", "xray", pool)
+	pool[3].ProxyConfig = "http://localhost:8081"
+	if key == PoolBridgeKey(raw, "", "xray", pool) {
+		t.Fatal("stale bridge after middle hop update")
+	}
+	pool[3].SourceMissing = true
+	if _, err := resolvePoolChain(raw, pool, "chain"); err == nil || !strings.Contains(err.Error(), "第2跳") {
+		t.Fatalf("missing middle hop: %v", err)
 	}
 }
 
@@ -128,12 +157,16 @@ func TestPoolChainLoopback(t *testing.T) {
 			if !filepath.IsAbs(binary) {
 				t.Fatal("expected absolute core path")
 			}
-			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "two hops") }))
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "four hops") }))
 			defer target.Close()
-			var a, b atomic.Int32
-			exit := localChainHop(t, target.Listener.Addr().String(), &b)
-			entry := localChainHop(t, strings.TrimPrefix(exit, "http://"), &a)
+			var hits [4]atomic.Int32
+			exit := localChainHop(t, target.Listener.Addr().String(), &hits[3])
+			secondRelay := localChainHop(t, strings.TrimPrefix(exit, "http://"), &hits[2])
+			firstRelay := localChainHop(t, strings.TrimPrefix(secondRelay, "http://"), &hits[1])
+			entry := localChainHop(t, strings.TrimPrefix(firstRelay, "http://"), &hits[0])
 			pool := poolChainFixture(entry, exit)
+			pool = append(pool, config.BrowserProxy{ProxyId: "c", ProxyConfig: firstRelay}, config.BrowserProxy{ProxyId: "d", ProxyConfig: secondRelay})
+			pool[2].ProxyConfig = poolChainPrefix + url.PathEscape(`{"nodeIds":["a","c","d","b"]}`)
 			cfg := &config.Config{}
 			var local string
 			var err error
@@ -178,12 +211,17 @@ func TestPoolChainLoopback(t *testing.T) {
 			client := http.Client{Timeout: 6 * time.Second, Transport: tr}
 			resp, err := client.Get(target.URL)
 			if err != nil {
-				t.Fatalf("entry=%d exit=%d: %v", a.Load(), b.Load(), err)
+				t.Fatalf("hits=%d/%d/%d/%d: %v", hits[0].Load(), hits[1].Load(), hits[2].Load(), hits[3].Load(), err)
 			}
 			defer resp.Body.Close()
 			body, _ := io.ReadAll(resp.Body)
-			if string(body) != "two hops" || a.Load() == 0 || b.Load() == 0 {
-				t.Fatalf("wrong route: entry=%d exit=%d", a.Load(), b.Load())
+			if string(body) != "four hops" {
+				t.Fatal("wrong response")
+			}
+			for i := range hits {
+				if hits[i].Load() == 0 {
+					t.Fatalf("skipped hop %d", i+1)
+				}
 			}
 		})
 	}

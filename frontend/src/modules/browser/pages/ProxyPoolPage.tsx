@@ -357,7 +357,7 @@ export function ProxyPoolPage() {
       })
       const refs = parsePoolChain(proxy.proxyConfig, proxy.proxyName)
       const nextChainForm = refs
-        ? { ...createInitialChainImportForm(), proxyName: refs.proxyName, localPort: refs.localPort, refs: { firstId: refs.firstId, secondId: refs.secondId } }
+        ? { ...createInitialChainImportForm(), proxyName: refs.proxyName, localPort: refs.localPort, refs: { nodeIds: refs.nodeIds } }
         : toChainImportForm(proxy.proxyName, proxy.proxyConfig)
       const nextDirectForm = nextChainForm ? null : toDirectImportForm(proxy.proxyName, proxy.proxyConfig)
       if (nextChainForm) {

@@ -1,4 +1,5 @@
-﻿import { PoolChainFields } from '../pages/proxyPool/PoolChainFields'
+import { editChainNodes } from '../pages/proxyPool/poolChain'
+import { PoolChainFields } from '../pages/proxyPool/PoolChainFields'
 import type { BrowserProxy } from '../types'
 import type { Dispatch, SetStateAction } from 'react'
 import { Button, FormItem, Input, Modal, Select, Textarea } from '../../../shared/components'
@@ -89,7 +90,9 @@ export function ProxyEditModal({
             </FormItem>
             {chainEditForm.refs ? (
               <PoolChainFields pool={pool} form={{ ...chainEditForm, ...chainEditForm.refs }}
-                onChange={patch => setChainEditForm(prev => ({ ...prev, refs: { ...prev.refs!, ...patch } }))} />
+                onChange={({ nodeIds }) => setChainEditForm(prev => ({
+                  ...prev, ...editChainNodes({ ...prev, ...prev.refs! }, nodeIds, pool),
+                }))} />
             ) : (
               <>
                 <ChainHopSection title="第一层代理" hop="first" form={chainEditForm} updateChainHop={updateChainHop} />

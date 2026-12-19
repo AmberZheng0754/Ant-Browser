@@ -1,3 +1,4 @@
+import { editChainNodes } from './poolChain'
 import { PoolChainFields } from './PoolChainFields'
 import { Button, FormItem, Input, Modal, Select, Table, Textarea } from '../../../../shared/components'
 import type { TableColumn } from '../../../../shared/components/Table'
@@ -211,7 +212,9 @@ export function ProxyPoolEditModal({
             </FormItem>
             {chainEditForm.refs ? (
               <PoolChainFields pool={pool} form={{ ...chainEditForm, ...chainEditForm.refs }}
-                onChange={patch => onChainEditFormChange({ refs: { ...chainEditForm.refs!, ...patch } })} />
+                onChange={({ nodeIds }) => onChainEditFormChange(editChainNodes(
+                  { ...chainEditForm, ...chainEditForm.refs! }, nodeIds, pool
+                ))} />
             ) : (
               <>
                 <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">

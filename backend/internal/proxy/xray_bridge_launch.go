@@ -47,8 +47,10 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 		if err != nil {
 			return "", "", err
 		}
-		outbounds = []interface{}{nodes[1], nodes[0]}
-		routes = []interface{}{map[string]any{"type": "field", "inboundTag": []string{"socks-in"}, "outboundTag": "second-hop"}}
+		for i := len(nodes) - 1; i >= 0; i-- {
+			outbounds = append(outbounds, nodes[i])
+		}
+		routes = []interface{}{map[string]any{"type": "field", "inboundTag": []string{"socks-in"}, "outboundTag": nodes[len(nodes)-1]["tag"]}}
 		preferredPort = c.LocalPort
 	} else if IsChainSocks5Proxy(src) {
 		chainCfg, err := ParseChainSocks5Config(src)

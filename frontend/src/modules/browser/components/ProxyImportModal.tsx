@@ -243,7 +243,7 @@ export function ProxyImportModal({
     ? !!importText.trim()
     : importMode === 'direct'
       ? !!directImportText.trim() || (!!directImportForm.server.trim() && !!directImportForm.port.trim())
-      : !!chainImportForm.firstId && !!chainImportForm.secondId
+      : chainImportForm.nodeIds.every(Boolean)
 
   const previewColumns = useMemo<TableColumn<ProxyDisplayInfo>[]>(() => [
     { key: 'proxyName', title: '代理名称', width: '200px' },
