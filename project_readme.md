@@ -10,6 +10,12 @@
 - 前端入口在 `frontend/src/modules/browser/pages/proxyPool/PoolChainFields.tsx` 和 `poolChain.ts`。后端在 `backend/internal/proxy/pool_chain.go`，内核选择在 kernel_resolver.go。两跳须由当前连接栈内的同一内核支持。Xray 使用 proxySettings，sing-box 使用 detour，Mihomo 使用 dialer-proxy。组合栈不能处理的混合协议不自动切换到 Mihomo。
 - Windows x64 已构建。全仓 `go test ./... -count=1` 通过。启用 TestPoolChainLoopback 后，三个本机内核均通过两个仅允许指定下一跳的本地 HTTP CONNECT 代理访问测试服务。协议解析测试覆盖 Trojan、VLESS、HY2、HTTP(S) 和 SOCKS5。无头 Chrome 使用模拟数据检查深色弹窗、搜索、节点互斥、导入、回显和交换保存。
 
+### R2 · 深色次按钮可见性
+
+- 上一版的次按钮使用深色主题 muted 底色和默认边框，两者均与弹窗底色 #27272a 相同。共享 Button 改为独立的次按钮主题变量，深色模式使用 #3f3f46 填充、#a1a1aa 实线边框及 #f4f4f5 文字，悬停加亮。其余四个主题沿用原配色。
+- 生产构建后用无头 Chrome 渲染退出弹窗。深色默认态边框对弹窗底色的对比度由 1:1 提高至 5.81:1，文字对按钮底色为 9.50:1。已检查悬停、键盘焦点和五个主题。后续修改需同时检查边界和文字，保留弹窗截图作对照。
+- Windows x64 便携包为 publish/output/Ant-Browser-1.9.9-amber-win64-r2.zip，预览为 publish/output/dark-tray-r2.png。
+
 ## 构建和验证
 
 使用 Go 1.23.12、Wails v2.12.0、Node.js 24。Wails 生成绑定时，Go 1.27.5 遇到包类型加载错误。以下命令使用仓库内现有绑定，变更 Go 导出方法时应先重新生成绑定。

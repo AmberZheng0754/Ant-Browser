@@ -25,6 +25,12 @@
   --color-text-muted: #94a3b8;
   --color-text-inverse: #ffffff;
 
+  --button-secondary-bg: var(--color-bg-muted);
+  --button-secondary-text: var(--color-text-secondary);
+  --button-secondary-border: var(--color-border-default);
+  --button-secondary-hover-bg: var(--color-bg-muted);
+  --button-secondary-hover-border: var(--color-border-strong);
+
   --color-accent: #1e293b;
   --color-accent-hover: #334155;
   --color-accent-muted: #f1f5f9;
