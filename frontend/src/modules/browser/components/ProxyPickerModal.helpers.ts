@@ -23,6 +23,7 @@ export interface ChainHopForm {
 }
 
 export interface ChainEditForm {
+  refs?: { firstId: string; secondId: string }
   proxyName: string
   localPort: string
   first: ChainHopForm

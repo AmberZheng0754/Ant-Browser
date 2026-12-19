@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { ConfirmModal, toast } from '../../../shared/components'
 import type { SortOrder } from '../../../shared/components/Table'
 import type { BrowserProxy, BrowserProxyVirtualGroup, ProxyIPHealthResult, ProxyMissingCleanupResult } from '../types'
-import { cleanupMissingProxies, fetchBrowserProxies, fetchBrowserProxyGroups, fetchBrowserProxyVirtualGroups, fetchBrowserSettings, saveBrowserProxies, updateProxySourceConfig } from '../api'
+import { buildPoolChain, parsePoolChain } from './proxyPool/poolChain'
+import { validateProxyConfig, cleanupMissingProxies, fetchBrowserProxies, fetchBrowserProxyGroups, fetchBrowserProxyVirtualGroups, fetchBrowserSettings, saveBrowserProxies, updateProxySourceConfig } from '../api'
 import {
   buildChainImportCandidate,
   buildDirectImportCandidate,
@@ -129,13 +130,13 @@ export function ProxyPoolPage() {
   const {
     importModalOpen, setImportModalOpen, importMode, importUrl, importFetchProxyId, importAutoRefresh, setImportAutoRefresh, importRefreshIntervalM, setImportRefreshIntervalM, importResolvedUrl, importText,
     importDnsServers, importNamePrefix, importGroupName, importOverwriteByName, setImportOverwriteByName,
-    chainImportText, directImportText,
+    directImportText,
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
-    setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,
-    setChainImportForm, setDirectImportForm, handleRemovePreviewProxy, updateChainImportHop,
-    handleImportModeChange, handleFillChainTemplate, handleFillDirectTemplate, handleCopyChainTemplate,
-    handleCopyDirectTemplate, handleApplyChainJSON, handleApplyDirectText, handleImportUrlChange,
+    setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setDirectImportText,
+    setChainImportForm, setDirectImportForm, handleRemovePreviewProxy,
+    handleImportModeChange, handleFillDirectTemplate,
+    handleCopyDirectTemplate, handleApplyDirectText, handleImportUrlChange,
     handleFetchImportURL, handleParseImport, handleConfirmImport,
   } = useProxyImportFlow({
     proxies,
@@ -354,7 +355,10 @@ export function ProxyPoolPage() {
         dnsServers: proxy.dnsServers || '',
         groupName: proxy.groupName || '',
       })
-      const nextChainForm = toChainImportForm(proxy.proxyName, proxy.proxyConfig)
+      const refs = parsePoolChain(proxy.proxyConfig, proxy.proxyName)
+      const nextChainForm = refs
+        ? { ...createInitialChainImportForm(), proxyName: refs.proxyName, localPort: refs.localPort, refs: { firstId: refs.firstId, secondId: refs.secondId } }
+        : toChainImportForm(proxy.proxyName, proxy.proxyConfig)
       const nextDirectForm = nextChainForm ? null : toDirectImportForm(proxy.proxyName, proxy.proxyConfig)
       if (nextChainForm) {
         setChainEditMode(true)
@@ -383,7 +387,13 @@ export function ProxyPoolPage() {
     let nextProxyConfig = editForm.proxyConfig
     if (chainEditMode) {
       try {
-        const candidate = buildChainImportCandidate(chainEditForm)
+        const candidate = chainEditForm.refs
+          ? buildPoolChain({ ...chainEditForm, ...chainEditForm.refs }, proxies)
+          : buildChainImportCandidate(chainEditForm)
+        if (chainEditForm.refs) {
+          const validation = await validateProxyConfig(candidate.proxyConfig, '')
+          if (!validation.supported) throw new Error(validation.errorMsg)
+        }
         nextProxyName = candidate.proxyName
         nextProxyConfig = candidate.proxyConfig
       } catch (error: any) {
@@ -563,6 +573,7 @@ export function ProxyPoolPage() {
       />
 
       <ProxyPoolImportModal
+        pool={proxies}
         open={importModalOpen}
         groups={groups}
         importMode={importMode}
@@ -576,7 +587,6 @@ export function ProxyPoolPage() {
         importNamePrefix={importNamePrefix}
         importGroupName={importGroupName}
         importOverwriteByName={importOverwriteByName}
-        chainImportText={chainImportText}
         directImportText={directImportText}
         chainImportForm={chainImportForm}
         directImportForm={directImportForm}
@@ -596,14 +606,9 @@ export function ProxyPoolPage() {
         onImportNamePrefixChange={setImportNamePrefix}
         onImportGroupNameChange={setImportGroupName}
         onImportOverwriteByNameChange={setImportOverwriteByName}
-        onChainImportTextChange={setChainImportText}
         onDirectImportTextChange={setDirectImportText}
-        onApplyChainJSON={handleApplyChainJSON}
         onApplyDirectText={handleApplyDirectText}
         onChainImportFormChange={(patch) => setChainImportForm((prev) => ({ ...prev, ...patch }))}
-        onChainImportHopChange={updateChainImportHop}
-        onFillChainTemplate={handleFillChainTemplate}
-        onCopyChainTemplate={() => void handleCopyChainTemplate()}
         onFillDirectTemplate={handleFillDirectTemplate}
         onCopyDirectTemplate={() => void handleCopyDirectTemplate()}
         onDirectImportFormChange={(patch) => setDirectImportForm((prev) => ({ ...prev, ...patch }))}
@@ -627,6 +632,7 @@ export function ProxyPoolPage() {
       />
 
       <ProxyPoolEditModal
+        pool={proxies}
         open={editModalOpen}
         saving={saving}
         groups={groups}

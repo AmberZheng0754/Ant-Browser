@@ -79,7 +79,7 @@ func (m *SingBoxManager) resolveBinary() (string, error) {
 	return "", fmt.Errorf("未找到 sing-box 可执行文件。请将 sing-box 放到 bin/%s/ 或 bin/ 目录，或在配置中设置 SingBoxBinaryPath", platformDir)
 }
 
-func (m *SingBoxManager) buildConfig(key string, outbound map[string]interface{}, port int, dnsServers string) (string, error) {
+func (m *SingBoxManager) buildConfig(key string, outbound map[string]interface{}, port int, dnsServers string, entries ...map[string]any) (string, error) {
 	baseDir := m.resolveWorkdir(key)
 	if err := os.MkdirAll(baseDir, 0755); err != nil {
 		return "", err
@@ -88,10 +88,13 @@ func (m *SingBoxManager) buildConfig(key string, outbound map[string]interface{}
 	// 订阅 DNS 转换：proxy-server-nameserver 映射为节点 outbound 的 domain_resolver，
 	// 保证节点域名用订阅指定 DNS 解析（否则会落到公共 DNS）。
 	dnsSection, resolverTag := buildSingBoxDNSConfig(dnsServers)
+	outbounds := append([]map[string]any{outbound}, entries...)
 	if resolverTag != "" {
-		outbound = cloneStringInterfaceMap(outbound)
-		outbound["domain_resolver"] = resolverTag
+		i := len(outbounds) - 1
+		outbounds[i] = cloneStringInterfaceMap(outbounds[i])
+		outbounds[i]["domain_resolver"] = resolverTag
 	}
+	outbounds = append(outbounds, map[string]any{"type": "direct", "tag": "direct"})
 
 	cfg := map[string]interface{}{
 		"log": map[string]interface{}{
@@ -108,13 +111,7 @@ func (m *SingBoxManager) buildConfig(key string, outbound map[string]interface{}
 				"listen_port": port,
 			},
 		},
-		"outbounds": []interface{}{
-			outbound,
-			map[string]interface{}{
-				"type": "direct",
-				"tag":  "direct",
-			},
-		},
+		"outbounds": outbounds,
 		"route": map[string]interface{}{
 			"default_domain_resolver": "public-dns",
 			"rules": []interface{}{

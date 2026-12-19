@@ -1,0 +1,32 @@
+# Ant Browser 个人维护版
+
+上游为 [black-ant/Ant-Browser](https://github.com/black-ant/Ant-Browser)，本仓库的 master 维护个人修改。上游历史保留在 Git 和 CHANGELOG.md。合并上游前先在独立分支检查代理连接栈和主题变更。
+
+## 2026-12-19
+
+- 基于官方 1.9.9（d4a84df）建立 fork。修复退出弹窗、导入代理和使用说明选项、日志与标签筛选、分组菜单及危险操作按钮的深色主题对比度。
+- 代理池和实例选择器的导入、编辑入口共用两跳选择组件。先用 Clash 订阅 / YAML 或 HTTP / SOCKS5 导入节点，再用链式代理选择入口、出口。可按名称、分组、协议或地址筛选，也可交换顺序。新链默认自动命名和分配端口，禁用同名覆盖以免覆盖被引用的节点。
+- 新格式 `chain+pool://` 后面是 URL 编码的 JSON，含 firstId、secondId 和可选 localPort。连接时从同一份代理池快照取两跳配置。订阅保留 ID 时新连接按最新配置生成桥接键。下线、删除、嵌套、直连、虚拟节点、重复 ID 会报错。已保存的 `chain+socks5://` 沿用原有编辑和运行逻辑。
+- 前端入口在 `frontend/src/modules/browser/pages/proxyPool/PoolChainFields.tsx` 和 `poolChain.ts`。后端在 `backend/internal/proxy/pool_chain.go`，内核选择在 kernel_resolver.go。两跳须由当前连接栈内的同一内核支持。Xray 使用 proxySettings，sing-box 使用 detour，Mihomo 使用 dialer-proxy。组合栈不能处理的混合协议不自动切换到 Mihomo。
+- Windows x64 已构建。全仓 `go test ./... -count=1` 通过。启用 TestPoolChainLoopback 后，三个本机内核均通过两个仅允许指定下一跳的本地 HTTP CONNECT 代理访问测试服务。协议解析测试覆盖 Trojan、VLESS、HY2、HTTP(S) 和 SOCKS5。无头 Chrome 使用模拟数据检查深色弹窗、搜索、节点互斥、导入、回显和交换保存。
+
+## 构建和验证
+
+使用 Go 1.23.12、Wails v2.12.0、Node.js 24。Wails 生成绑定时，Go 1.27.5 遇到包类型加载错误。以下命令使用仓库内现有绑定，变更 Go 导出方法时应先重新生成绑定。
+
+```powershell
+Set-Location frontend
+npm.cmd ci --replace-registry-host=always --registry=https://registry.npmjs.org --no-audit --no-fund
+npm.cmd run build:clean
+Set-Location ..
+go test ./... -count=1
+wails build -m -skipbindings -s -platform windows/amd64 -o ant-chrome.exe
+```
+
+- 构建产物为 `build/bin/ant-chrome.exe`。按 .github/workflows/publish-windows.yml 组装便携版，放在 publish/output 下。使用 publish/config.init.yaml 空白配置。包内有 Xray 和 sing-box，浏览器内核需要另行导入或下载。原版更新源仍指向官方，更新前请确认是否保留 fork 功能。
+- 本机 Go SDK 位于 %LOCALAPPDATA%\AntBrowserBuild\go，兼容的 wails.exe 位于 %LOCALAPPDATA%\AntBrowserBuild\wails-1.23，构建时设置 GOTOOLCHAIN=go1.23.12。上游的 Mihomo 查找顺序测试使用隔离 PATH，避免外部同名程序干扰。
+- 复测回环时将 ANT_TEST_XRAY、ANT_TEST_SINGBOX、ANT_TEST_MIHOMO 指向内核绝对路径，可设置 ANT_TEST_MMDB 指向本地 Country.mmdb，避免内核首次启动联网下载。未设置对应程序时相应集成测试会跳过。
+
+## 仍待验证
+
+使用测试订阅在独立便携目录验收真实出口 IP 和订阅刷新。当前未导入私人订阅、用户数据或现有浏览器实例。跨内核串联和虚拟分组作为单跳暂不支持。

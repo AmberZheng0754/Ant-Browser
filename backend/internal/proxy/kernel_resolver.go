@@ -67,6 +67,15 @@ func ResolveProxyKernel(proxyConfig string, proxies []config.BrowserProxy, proxy
 		return resolution, validatePreferredKernel(resolution, preferred)
 	}
 
+	if isPoolChain(src) {
+		chain, err := resolvePoolChain(src, proxies, proxyId)
+		if err != nil {
+			return resolution, err
+		}
+		if len(chain.kernels()) == 0 {
+			return resolution, fmt.Errorf("两跳没有共同支持的代理内核，请更换节点")
+		}
+	}
 	protocol := DetectProxyProtocol(src)
 	resolution.Protocol = protocol
 	resolution.SupportedKernels = SupportedKernelsForProtocol(protocol, src, proxies, proxyId)
@@ -100,6 +109,11 @@ func ResolveProxyKernelForConnector(proxyConfig string, proxies []config.Browser
 		return ResolveProxyKernel(src, proxies, proxyId, explicitKernel)
 	}
 
+	if isPoolChain(src) {
+		if _, err := ResolveProxyKernel(src, proxies, proxyId, ""); err != nil {
+			return ProxyKernelResolution{}, err
+		}
+	}
 	supported := SupportedKernelsForProtocol(DetectProxyProtocol(src), src, proxies, proxyId)
 	selectedKernel := selectKernelForConnector(supported, connectorType)
 	if selectedKernel == "" {
@@ -128,6 +142,9 @@ func DetectProxyProtocol(proxyConfig string) string {
 	if strings.HasPrefix(l, "socks5://") {
 		return "socks5"
 	}
+	if isPoolChain(src) {
+		return "chain+pool"
+	}
 	if IsChainSocks5Proxy(src) {
 		return "chain+socks5"
 	}
@@ -144,6 +161,12 @@ func DetectProxyProtocol(proxyConfig string) string {
 
 func SupportedKernelsForProtocol(protocol string, proxyConfig string, proxies []config.BrowserProxy, proxyId string) []string {
 	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "chain+pool":
+		c, err := resolvePoolChain(proxyConfig, proxies, proxyId)
+		if err != nil {
+			return nil
+		}
+		return c.kernels()
 	case "direct":
 		return []string{ProxyKernelNative}
 	case "http", "https", "socks5":

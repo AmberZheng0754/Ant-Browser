@@ -210,7 +210,7 @@ export function Sidebar() {
                       <span
                         aria-label={`${unreadNotificationCount} 条未读通知`}
                         className={clsx(
-                          "flex items-center justify-center rounded-full bg-[var(--color-error)] text-[10px] font-semibold text-white",
+                          "flex items-center justify-center rounded-full bg-[var(--color-error)] text-[10px] font-semibold text-[var(--color-text-inverse)]",
                           sidebarCollapsed
                             ? "absolute right-0 top-0 h-4 min-w-4 px-1"
                             : "ml-auto h-5 min-w-5 px-1.5",

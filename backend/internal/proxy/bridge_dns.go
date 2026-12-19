@@ -43,7 +43,20 @@ func BridgeDNSServers(cfg *config.Config, proxyConfig string, proxies []config.B
 	if custom := config.BridgeCustomDNSValue(cfg); custom != "" {
 		return custom
 	}
-	return proxyDNSServersFor(proxyConfig, proxies, proxyId)
+	dns := proxyDNSServersFor(proxyConfig, proxies, proxyId)
+	if dns == "" {
+		src := resolveProxyConfig(proxyConfig, proxies, proxyId)
+		if isPoolChain(src) {
+			if c, err := resolvePoolChain(src, proxies, proxyId); err == nil {
+				for _, hop := range c.hops {
+					if strings.TrimSpace(hop.DnsServers) != "" {
+						return strings.TrimSpace(hop.DnsServers)
+					}
+				}
+			}
+		}
+	}
+	return dns
 }
 
 // proxyDNSServersFor 返回节点绑定的订阅 DNS。

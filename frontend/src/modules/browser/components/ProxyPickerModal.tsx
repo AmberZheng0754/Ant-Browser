@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { Plus, Search, Wifi, X } from 'lucide-react'
 import { ConfirmModal, toast } from '../../../shared/components'
 import type { BrowserProxy, BrowserProxyVirtualGroup } from '../types'
-import { fetchBrowserProxies, fetchBrowserProxyGroups, fetchBrowserProxyVirtualGroups, saveBrowserProxies } from '../api'
+import { buildPoolChain, chainRoute, parsePoolChain } from '../pages/proxyPool/poolChain'
+import { validateProxyConfig, fetchBrowserProxies, fetchBrowserProxyGroups, fetchBrowserProxyVirtualGroups, saveBrowserProxies } from '../api'
 import { useProxySpeedFreshness } from '../proxySpeedFreshness'
 import { isProxySpeedResultFresh } from '../pages/proxyPool/storage'
 import { useProxySpeedStore } from '../proxySpeedStore'
@@ -179,7 +180,9 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
       })
       .map(proxy => ({
         proxy,
-        displayConfig: formatProxyConfigForDisplay(proxy.proxyConfig),
+        displayConfig: parsePoolChain(proxy.proxyConfig)
+          ? chainRoute(parsePoolChain(proxy.proxyConfig)!, allProxies)
+          : formatProxyConfigForDisplay(proxy.proxyConfig),
       }))
   }, [selectedGroup, search, allProxies, speedResults, virtualGroupMembers, now, speedResultMaxAgeMs])
 
@@ -238,7 +241,11 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
     setEditDnsServers(proxy.dnsServers || '')
 
     const chainCfg = parseChainSocks5Config(proxy.proxyConfig || '')
-    if (chainCfg) {
+    const refs = parsePoolChain(proxy.proxyConfig)
+    if (refs) {
+      setChainEditMode(true)
+      setChainEditForm({ ...INITIAL_CHAIN_EDIT_FORM, proxyName: proxy.proxyName, localPort: refs.localPort, refs: { firstId: refs.firstId, secondId: refs.secondId } })
+    } else if (chainCfg) {
       setChainEditMode(true)
       setChainEditForm(toChainEditForm(proxy.proxyName || '', chainCfg))
     } else {
@@ -273,7 +280,13 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
     let nextConfig = editConfig.trim()
     if (chainEditMode) {
       try {
-        nextConfig = buildChainProxyConfig(chainEditForm)
+        if (chainEditForm.refs) {
+          nextConfig = buildPoolChain({ ...chainEditForm, ...chainEditForm.refs }, allProxies).proxyConfig
+          const validation = await validateProxyConfig(nextConfig, '')
+          if (!validation.supported) throw new Error(validation.errorMsg)
+        } else {
+          nextConfig = buildChainProxyConfig(chainEditForm)
+        }
       } catch (error: any) {
         toast.error(error?.message || '链式代理配置无效')
         return
@@ -490,6 +503,7 @@ export function ProxyPickerModal({ open, currentProxyId, title = '从代理池�
       />
 
       <ProxyEditModal
+        pool={allProxies}
         open={!!editingProxy}
         chainEditMode={chainEditMode}
         editName={editName}

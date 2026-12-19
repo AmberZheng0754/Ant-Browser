@@ -66,7 +66,7 @@ func (m *SingBoxManager) ensureBridgeContext(ctx context.Context, proxyConfig st
 	}
 
 	src = normalizeNodeScheme(src)
-	outbound, err := BuildSingBoxOutbound(src)
+	outbound, entries, preferredPort, err := buildBridgeNodes(src, proxies, proxyId, ProxyKernelSingBox, BuildSingBoxOutbound)
 	if err != nil {
 		log.Error("节点解析失败", logger.F("error", err))
 		return "", "", err
@@ -74,7 +74,7 @@ func (m *SingBoxManager) ensureBridgeContext(ctx context.Context, proxyConfig st
 
 	// 订阅 DNS 参与桥接键与配置，保证 proxy-server-nameserver 变更后重建桥接
 	dnsServers := BridgeDNSServers(m.Config, proxyConfig, proxies, proxyId)
-	key := ComputeBridgeKey(src, dnsServers, ProxyKernelSingBox)
+	key := PoolBridgeKey(src, dnsServers, ProxyKernelSingBox, proxies)
 
 	if socksURL, reused := m.tryReuseBridge(key, pin); reused {
 		log.Info("复用 sing-box 桥接", logger.F("engine", "sing-box"), logger.F("key", key[:8]), logger.F("socks_url", socksURL))
@@ -105,13 +105,16 @@ func (m *SingBoxManager) ensureBridgeContext(ctx context.Context, proxyConfig st
 			return "", "", err
 		}
 		attemptsUsed = attempt
-		port, err := nextAvailablePort()
+		port := preferredPort
+		if port == 0 {
+			port, err = nextAvailablePort()
+		}
 		if err != nil {
 			lastErr = err
 			continue
 		}
 
-		bridge, err := m.launchBridgeOnPortContext(ctx, log, key, binaryPath, outbound, dnsServers, port, attempt)
+		bridge, err := m.launchBridgeOnPortContext(ctx, log, key, binaryPath, outbound, dnsServers, port, attempt, entries...)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return "", "", ctxErr
@@ -141,18 +144,18 @@ func (m *SingBoxManager) ensureBridgeContext(ctx context.Context, proxyConfig st
 	return "", "", fmt.Errorf("sing-box 启动失败（已尝试 %d 次）: %w", attemptsUsed, lastErr)
 }
 
-func (m *SingBoxManager) launchBridgeOnPort(log *logger.Logger, key string, binaryPath string, outbound map[string]interface{}, dnsServers string, port int, attempt int) (*SingBoxBridge, error) {
-	return m.launchBridgeOnPortContext(context.Background(), log, key, binaryPath, outbound, dnsServers, port, attempt)
+func (m *SingBoxManager) launchBridgeOnPort(log *logger.Logger, key string, binaryPath string, outbound map[string]interface{}, dnsServers string, port int, attempt int, entries ...map[string]any) (*SingBoxBridge, error) {
+	return m.launchBridgeOnPortContext(context.Background(), log, key, binaryPath, outbound, dnsServers, port, attempt, entries...)
 }
 
-func (m *SingBoxManager) launchBridgeOnPortContext(ctx context.Context, log *logger.Logger, key string, binaryPath string, outbound map[string]interface{}, dnsServers string, port int, attempt int) (*SingBoxBridge, error) {
+func (m *SingBoxManager) launchBridgeOnPortContext(ctx context.Context, log *logger.Logger, key string, binaryPath string, outbound map[string]interface{}, dnsServers string, port int, attempt int, entries ...map[string]any) (*SingBoxBridge, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cfgPath, err := m.buildConfig(key, outbound, port, dnsServers)
+	cfgPath, err := m.buildConfig(key, outbound, port, dnsServers, entries...)
 	if err != nil {
 		return nil, fmt.Errorf("sing-box 配置生成失败: %w", err)
 	}
@@ -193,6 +196,7 @@ func (m *SingBoxManager) launchBridgeOnPortContext(ctx context.Context, log *log
 		Pid:        cmd.Process.Pid,
 		Running:    true,
 		Outbound:   cloneStringInterfaceMap(outbound),
+		Entries:    entries,
 		DNSServers: dnsServers,
 		LastUsedAt: time.Now(),
 	}

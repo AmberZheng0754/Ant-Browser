@@ -1,21 +1,18 @@
+import { buildPoolChain, emptyPoolChain, type PoolChainForm } from '../pages/proxyPool/poolChain'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, toast } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
-import { fetchClashImportFromURL, saveBrowserProxies } from '../api'
+import { validateProxyConfig, fetchClashImportFromURL, saveBrowserProxies } from '../api'
 import { selectUsableProxies, useProxySpeedStore } from '../proxySpeedStore'
 import { DIRECT_QUICK_IMPORT_TEMPLATE, buildDirectImportCandidatesFromText, parseDirectImportText } from '../pages/proxyPool/helpers'
 import {
-  INITIAL_CHAIN_IMPORT_FORM,
   INITIAL_DIRECT_IMPORT_FORM,
-  type ChainHopForm,
-  type ChainImportForm,
   type DirectImportForm,
   type ProxyDisplayInfo,
   type ProxyImportModalProps,
   type ProxyImportMode,
 } from './ProxyImportModal.types'
 import {
-  buildChainImportCandidate,
   buildDirectImportCandidate,
   buildImportCandidatesFromClash,
   buildImportPreview,
@@ -44,7 +41,7 @@ export function ProxyImportModal({
   const [importOverwriteByName, setImportOverwriteByName] = useState(false)
   const [directImportText, setDirectImportText] = useState('')
   const [directImportForm, setDirectImportForm] = useState<DirectImportForm>(() => ({ ...INITIAL_DIRECT_IMPORT_FORM }))
-  const [chainImportForm, setChainImportForm] = useState<ChainImportForm>(() => ({ ...INITIAL_CHAIN_IMPORT_FORM }))
+  const [chainImportForm, setChainImportForm] = useState<PoolChainForm>(() => (emptyPoolChain))
   const [previewModalOpen, setPreviewModalOpen] = useState(false)
   const [previewList, setPreviewList] = useState<ProxyDisplayInfo[]>([])
   const [importing, setImporting] = useState(false)
@@ -73,28 +70,19 @@ export function ProxyImportModal({
     setImportOverwriteByName(false)
     setDirectImportText('')
     setDirectImportForm({ ...INITIAL_DIRECT_IMPORT_FORM })
-    setChainImportForm({ ...INITIAL_CHAIN_IMPORT_FORM })
+    setChainImportForm(emptyPoolChain)
     setPreviewList([])
   }
 
   const handleImportModeChange = (nextMode: ProxyImportMode) => {
     setImportMode(nextMode)
+    if (nextMode === 'chain') setImportOverwriteByName(false)
     setImportResolvedUrl('')
     if (nextMode !== 'clash') {
       setImportUrl('')
       setImportFetchProxyId('')
       setImportDnsServers('')
     }
-  }
-
-  const updateChainHop = (hop: 'first' | 'second', field: keyof ChainHopForm, value: string) => {
-    setChainImportForm(prev => ({
-      ...prev,
-      [hop]: {
-        ...prev[hop],
-        [field]: value,
-      },
-    }))
   }
 
   const handleFetchImportURL = async () => {
@@ -131,7 +119,7 @@ export function ProxyImportModal({
     }
   }
 
-  const handleParseImport = () => {
+  const handleParseImport = async () => {
     try {
       const prefix = importNamePrefix.trim()
       let candidates
@@ -149,13 +137,16 @@ export function ProxyImportModal({
           candidates = [buildDirectImportCandidate(directImportForm)]
         }
       } else {
-        candidates = [buildChainImportCandidate(chainImportForm)]
+        const chain = buildPoolChain(chainImportForm, existingProxies)
+        const validation = await validateProxyConfig(chain.proxyConfig, '')
+        if (!validation.supported) throw new Error(validation.errorMsg)
+        candidates = [chain]
       }
       if (!candidates.length) {
         toast.error('未解析到可导入代理')
         return
       }
-      const preview = buildImportPreview(candidates, previewGroupName)
+      const preview = buildImportPreview(candidates, previewGroupName, existingProxies)
       setPreviewList(preview)
       setPreviewModalOpen(true)
     } catch (error: any) {
@@ -224,7 +215,7 @@ export function ProxyImportModal({
         sourceRefreshIntervalM,
         sourceLastRefreshAt,
         sourceFetchProxyId,
-        overwriteByName: importOverwriteByName,
+        overwriteByName: importMode !== 'chain' && importOverwriteByName,
         importDnsServers: importMode === 'clash' ? importDnsServers.trim() : '',
         importGroupName: importGroupName.trim(),
       })
@@ -252,10 +243,7 @@ export function ProxyImportModal({
     ? !!importText.trim()
     : importMode === 'direct'
       ? !!directImportText.trim() || (!!directImportForm.server.trim() && !!directImportForm.port.trim())
-      : !!chainImportForm.first.server.trim()
-        && !!chainImportForm.first.port.trim()
-        && !!chainImportForm.second.server.trim()
-        && !!chainImportForm.second.port.trim()
+      : !!chainImportForm.firstId && !!chainImportForm.secondId
 
   const previewColumns = useMemo<TableColumn<ProxyDisplayInfo>[]>(() => [
     { key: 'proxyName', title: '代理名称', width: '200px' },
@@ -280,6 +268,7 @@ export function ProxyImportModal({
 
   return (
     <ProxyImportModalView
+      pool={existingProxies}
       open={open}
       onClose={onClose}
       fetchingImportUrl={fetchingImportUrl}
@@ -316,7 +305,6 @@ export function ProxyImportModal({
       onDirectImportTextChange={setDirectImportText}
       onDirectImportFormChange={setDirectImportForm}
       onChainImportFormChange={setChainImportForm}
-      onUpdateChainHop={updateChainHop}
       onFillDirectTemplate={handleFillDirectTemplate}
       onCopyDirectTemplate={handleCopyDirectTemplate}
       onApplyDirectText={handleApplyDirectText}

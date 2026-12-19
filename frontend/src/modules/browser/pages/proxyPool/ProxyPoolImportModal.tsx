@@ -1,10 +1,10 @@
+import { PoolChainFields } from './PoolChainFields'
+import type { PoolChainForm } from './poolChain'
 import { Button, FormItem, Input, Modal, Select, Switch, Textarea } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
 import {
-  CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
   DIRECT_PROXY_PROTOCOL_OPTIONS,
-  type ChainImportForm,
   type DirectImportForm,
   type ProxyImportMode,
 } from './helpers'
@@ -23,11 +23,11 @@ interface ProxyPoolImportModalProps {
   importNamePrefix: string
   importGroupName: string
   importOverwriteByName: boolean
-  chainImportText: string
   directImportText: string
-  chainImportForm: ChainImportForm
+  chainImportForm: PoolChainForm
   directImportForm: DirectImportForm
   fetchingImportUrl: boolean
+  pool: BrowserProxy[]
   fetchProxyOptions: BrowserProxy[]
   canParseImport: boolean
   onClose: () => void
@@ -43,14 +43,9 @@ interface ProxyPoolImportModalProps {
   onImportNamePrefixChange: (nextValue: string) => void
   onImportGroupNameChange: (nextValue: string) => void
   onImportOverwriteByNameChange: (nextValue: boolean) => void
-  onChainImportTextChange: (nextValue: string) => void
   onDirectImportTextChange: (nextValue: string) => void
-  onApplyChainJSON: () => void
   onApplyDirectText: () => void
-  onChainImportFormChange: (patch: Partial<ChainImportForm>) => void
-  onChainImportHopChange: (hop: 'first' | 'second', field: keyof ChainImportForm['first'], value: string) => void
-  onFillChainTemplate: () => void
-  onCopyChainTemplate: () => void
+  onChainImportFormChange: (patch: Partial<PoolChainForm>) => void
   onFillDirectTemplate: () => void
   onCopyDirectTemplate: () => void
   onDirectImportFormChange: (patch: Partial<DirectImportForm>) => void
@@ -59,7 +54,7 @@ interface ProxyPoolImportModalProps {
 const importModeTabs: Array<{ value: ProxyImportMode; label: string; hint: string }> = [
   { value: 'clash', label: 'Clash 订阅 / YAML', hint: '订阅或 Clash 节点列表' },
   { value: 'direct', label: 'HTTP / SOCKS5', hint: '单层代理或批量文本' },
-  { value: 'chain', label: '链式代理', hint: '本机出口 + 落地代理' },
+  { value: 'chain', label: '链式代理', hint: '从代理池选择入口和出口' },
 ]
 
 export function ProxyPoolImportModal({
@@ -76,11 +71,11 @@ export function ProxyPoolImportModal({
   importNamePrefix,
   importGroupName,
   importOverwriteByName,
-  chainImportText,
   directImportText,
   chainImportForm,
   directImportForm,
   fetchingImportUrl,
+  pool,
   fetchProxyOptions,
   canParseImport,
   onClose,
@@ -96,14 +91,9 @@ export function ProxyPoolImportModal({
   onImportNamePrefixChange,
   onImportGroupNameChange,
   onImportOverwriteByNameChange,
-  onChainImportTextChange,
   onDirectImportTextChange,
-  onApplyChainJSON,
   onApplyDirectText,
   onChainImportFormChange,
-  onChainImportHopChange,
-  onFillChainTemplate,
-  onCopyChainTemplate,
   onFillDirectTemplate,
   onCopyDirectTemplate,
   onDirectImportFormChange,
@@ -135,12 +125,12 @@ export function ProxyPoolImportModal({
                 type="button"
                 onClick={() => onImportModeChange(tab.value)}
                 className={active
-                  ? 'rounded-xl bg-[var(--color-text-primary)] px-4 py-3 text-left text-white shadow-sm'
+                  ? 'rounded-xl bg-[var(--color-text-primary)] px-4 py-3 text-left text-[var(--color-text-inverse)] shadow-sm'
                   : 'rounded-xl px-4 py-3 text-left text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-primary)] hover:text-[var(--color-text-primary)]'
                 }
               >
                 <span className="block text-sm font-semibold">{tab.label}</span>
-                <span className={active ? 'mt-1 block text-xs text-white/75' : 'mt-1 block text-xs text-[var(--color-text-muted)]'}>{tab.hint}</span>
+                <span className={active ? 'mt-1 block text-xs opacity-90' : 'mt-1 block text-xs text-[var(--color-text-muted)]'}>{tab.hint}</span>
               </button>
             )
           })}
@@ -291,115 +281,7 @@ export function ProxyPoolImportModal({
                 />
               </FormItem>
             </div>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第一层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainImportForm.first.protocol}
-                    onChange={(event) => onChainImportHopChange('first', 'protocol', event.target.value)}
-                    options={[
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainImportForm.first.server}
-                    onChange={(event) => onChainImportHopChange('first', 'server', event.target.value)}
-                    placeholder="代理地址"
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainImportForm.first.port}
-                    onChange={(event) => onChainImportHopChange('first', 'port', event.target.value)}
-                    placeholder="端口"
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    value={chainImportForm.first.username}
-                    onChange={(event) => onChainImportHopChange('first', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="密码（可选）">
-                  <Input
-                    type="password"
-                    value={chainImportForm.first.password}
-                    onChange={(event) => onChainImportHopChange('first', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第二层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainImportForm.second.protocol}
-                    onChange={(event) => onChainImportHopChange('second', 'protocol', event.target.value)}
-                    options={[
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainImportForm.second.server}
-                    onChange={(event) => onChainImportHopChange('second', 'server', event.target.value)}
-                    placeholder="代理地址"
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainImportForm.second.port}
-                    onChange={(event) => onChainImportHopChange('second', 'port', event.target.value)}
-                    placeholder="端口"
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    value={chainImportForm.second.username}
-                    onChange={(event) => onChainImportHopChange('second', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="密码（可选）">
-                  <Input
-                    type="password"
-                    value={chainImportForm.second.password}
-                    onChange={(event) => onChainImportHopChange('second', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
-            <FormItem label="JSON 辅助（可选）">
-              <Textarea
-                value={chainImportText}
-                onChange={(event) => onChainImportTextChange(event.target.value)}
-                rows={10}
-                placeholder={CHAIN_QUICK_IMPORT_TEMPLATE}
-              />
-              <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="secondary" onClick={onFillChainTemplate}>
-                  填入模板
-                </Button>
-                <Button size="sm" variant="secondary" onClick={onCopyChainTemplate}>
-                  复制模板
-                </Button>
-                <Button size="sm" variant="secondary" onClick={onApplyChainJSON} disabled={!chainImportText.trim()}>
-                  应用 JSON
-                </Button>
-              </div>
-            </FormItem>
+            <PoolChainFields pool={pool} form={chainImportForm} onChange={onChainImportFormChange} />
           </div>
         )}
         <FormItem label="分组名称（可选）">
@@ -420,17 +302,19 @@ export function ProxyPoolImportModal({
             填写后本次导入的代理将归入该分组，可按分组筛选
           </p>
         </FormItem>
-        <FormItem label="覆盖同名代理">
-          <div className="flex items-center gap-2">
-            <Switch
-              checked={importOverwriteByName}
-              onChange={onImportOverwriteByNameChange}
-            />
-          </div>
-          <p className="text-xs text-[var(--color-text-muted)] mt-1">
-            默认关闭：同名代理会新增一条。开启后按<strong>名称</strong>（不按端口）覆盖已有代理的配置，保留原代理绑定，实例无需重选。覆盖范围为本次订阅自身的节点与手工添加的节点，其它订阅的同名节点不会被改写
-          </p>
-        </FormItem>
+        {importMode !== 'chain' && (
+          <FormItem label="覆盖同名代理">
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={importOverwriteByName}
+                onChange={onImportOverwriteByNameChange}
+              />
+            </div>
+            <p className="text-xs text-[var(--color-text-muted)] mt-1">
+              默认关闭：同名代理会新增一条。开启后按<strong>名称</strong>（不按端口）覆盖已有代理的配置，保留原代理绑定，实例无需重选。覆盖范围为本次订阅自身的节点与手工添加的节点，其它订阅的同名节点不会被改写
+            </p>
+          </FormItem>
+        )}
         {importMode === 'clash' && (
           <FormItem label="名称前缀（可选）">
             <Input

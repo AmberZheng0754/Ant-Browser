@@ -38,7 +38,19 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 		preferredPort int
 	)
 
-	if IsChainSocks5Proxy(src) {
+	if isPoolChain(src) {
+		c, err := resolvePoolChain(src, proxies, proxyId)
+		if err != nil {
+			return "", "", err
+		}
+		nodes, err := c.build(ProxyKernelXray)
+		if err != nil {
+			return "", "", err
+		}
+		outbounds = []interface{}{nodes[1], nodes[0]}
+		routes = []interface{}{map[string]any{"type": "field", "inboundTag": []string{"socks-in"}, "outboundTag": "second-hop"}}
+		preferredPort = c.LocalPort
+	} else if IsChainSocks5Proxy(src) {
 		chainCfg, err := ParseChainSocks5Config(src)
 		if err != nil {
 			log.Error("链式节点解析失败", logger.F("error", err))
@@ -93,7 +105,7 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 			}
 		}
 	}
-	key := ComputeBridgeKey(src, dnsServers, ProxyKernelXray)
+	key := PoolBridgeKey(src, dnsServers, ProxyKernelXray, proxies)
 
 	if socksURL, reused := m.tryReuseBridge(key, pin); reused {
 		log.Info("复用 xray 桥接进程", logger.F("engine", "xray"), logger.F("key", key), logger.F("socks_url", socksURL))

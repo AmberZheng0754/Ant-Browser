@@ -99,7 +99,7 @@ func (m *ClashManager) ensureNodeBridgeContext(ctx context.Context, proxyConfig 
 
 	// 订阅 DNS 必须参与桥接键与配置：节点域名解析结果不同会直接导致握手失败
 	dnsServers := BridgeDNSServers(m.Config, proxyConfig, proxies, proxyId)
-	key := ComputeBridgeKey(src, dnsServers, ProxyKernelMihomo)
+	key := PoolBridgeKey(src, dnsServers, ProxyKernelMihomo, proxies)
 	unlock := m.lockLaunchForKey(key)
 	defer unlock()
 
@@ -117,11 +117,14 @@ func (m *ClashManager) ensureNodeBridgeContext(ctx context.Context, proxyConfig 
 	if err != nil {
 		return "", "", err
 	}
-	node, err := buildMihomoNode(src)
+	node, entries, preferredPort, err := buildBridgeNodes(src, proxies, proxyId, ProxyKernelMihomo, buildMihomoNode)
 	if err != nil {
 		return "", "", err
 	}
-	port, err := nextAvailablePort()
+	port := preferredPort
+	if port == 0 {
+		port, err = nextAvailablePort()
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -129,7 +132,7 @@ func (m *ClashManager) ensureNodeBridgeContext(ctx context.Context, proxyConfig 
 	if err != nil {
 		return "", "", err
 	}
-	cfgPath, err := m.buildMihomoNodeConfig(key, node, port, controllerPort, dnsServers)
+	cfgPath, err := m.buildMihomoNodeConfig(key, node, port, controllerPort, dnsServers, entries...)
 	if err != nil {
 		return "", "", err
 	}
@@ -279,7 +282,7 @@ func (m *ClashManager) TestNodeDelay(proxyId string, proxies []config.BrowserPro
 		return TestResult{ProxyId: proxyId, Ok: false, Engine: "mihomo", Error: err.Error()}
 	}
 	dnsServers := BridgeDNSServers(m.Config, src, proxies, proxyId)
-	key := ComputeBridgeKey(src, dnsServers, ProxyKernelMihomo)
+	key := PoolBridgeKey(src, dnsServers, ProxyKernelMihomo, proxies)
 	m.mu.Lock()
 	bridge := m.NodeBridges[key]
 	m.mu.Unlock()
@@ -396,7 +399,7 @@ func (m *ClashManager) lockLaunchForKey(key string) func() {
 	}
 }
 
-func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interface{}, port int, controllerPort int, dnsServers string) (string, error) {
+func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interface{}, port int, controllerPort int, dnsServers string, entries ...map[string]any) (string, error) {
 	baseDir := m.resolveMihomoWorkdir(key)
 	if err := os.MkdirAll(baseDir, 0o755); err != nil {
 		return "", err
@@ -415,7 +418,7 @@ func (m *ClashManager) buildMihomoNodeConfig(key string, node map[string]interfa
 		"ipv6":                true,
 		"unified-delay":       true,
 		"tcp-concurrent":      false,
-		"proxies":             []interface{}{node},
+		"proxies":             append([]map[string]any{node}, entries...),
 		"proxy-groups": []interface{}{
 			map[string]interface{}{
 				"name":    "proxy-out",

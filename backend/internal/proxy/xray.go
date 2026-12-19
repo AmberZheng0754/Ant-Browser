@@ -75,6 +75,9 @@ func ValidateProxyConfig(proxyConfig string, proxies []config.BrowserProxy, prox
 	if strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "socks5://") {
 		return true, ""
 	}
+	if isPoolChain(src) {
+		return true, ""
+	}
 	if IsChainSocks5Proxy(src) {
 		if _, err := ParseChainSocks5Config(src); err != nil {
 			return false, fmt.Sprintf("链式代理配置解析失败: %v", err)
@@ -110,8 +113,18 @@ func ValidateProxyConfigWithConnector(proxyConfig string, proxies []config.Brows
 		return false, errorMsg
 	}
 	src := resolveProxyConfig(proxyConfig, proxies, proxyId)
-	if _, err := ResolveProxyKernelForConnector(src, proxies, proxyId, connectorType); err != nil {
+	resolution, err := ResolveProxyKernelForConnector(src, proxies, proxyId, connectorType)
+	if err != nil {
 		return false, err.Error()
+	}
+	if isPoolChain(src) {
+		c, err := resolvePoolChain(src, proxies, proxyId)
+		if err != nil {
+			return false, err.Error()
+		}
+		if _, err = c.build(resolution.Kernel); err != nil {
+			return false, err.Error()
+		}
 	}
 	return true, ""
 }
@@ -129,7 +142,7 @@ func RequiresBridge(proxyConfig string, proxies []config.BrowserProxy, proxyId s
 	if strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "socks5://") {
 		return false
 	}
-	if IsChainSocks5Proxy(src) {
+	if isPoolChain(src) || IsChainSocks5Proxy(src) {
 		return true
 	}
 	if IsSingBoxProtocol(src) {

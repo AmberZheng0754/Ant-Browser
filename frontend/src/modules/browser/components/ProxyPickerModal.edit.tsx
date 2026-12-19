@@ -1,9 +1,12 @@
-﻿import type { Dispatch, SetStateAction } from 'react'
+﻿import { PoolChainFields } from '../pages/proxyPool/PoolChainFields'
+import type { BrowserProxy } from '../types'
+import type { Dispatch, SetStateAction } from 'react'
 import { Button, FormItem, Input, Modal, Select, Textarea } from '../../../shared/components'
 import type { ChainEditForm, ChainHopForm } from './ProxyPickerModal.helpers'
 
 interface ProxyEditModalProps {
   open: boolean
+  pool: BrowserProxy[]
   chainEditMode: boolean
   editName: string
   editConfig: string
@@ -23,6 +26,7 @@ interface ProxyEditModalProps {
 
 export function ProxyEditModal({
   open,
+  pool,
   chainEditMode,
   editName,
   editConfig,
@@ -83,8 +87,15 @@ export function ProxyEditModal({
                 placeholder="留空自动分配"
               />
             </FormItem>
-            <ChainHopSection title="第一层代理" hop="first" form={chainEditForm} updateChainHop={updateChainHop} />
-            <ChainHopSection title="第二层代理" hop="second" form={chainEditForm} updateChainHop={updateChainHop} />
+            {chainEditForm.refs ? (
+              <PoolChainFields pool={pool} form={{ ...chainEditForm, ...chainEditForm.refs }}
+                onChange={patch => setChainEditForm(prev => ({ ...prev, refs: { ...prev.refs!, ...patch } }))} />
+            ) : (
+              <>
+                <ChainHopSection title="第一层代理" hop="first" form={chainEditForm} updateChainHop={updateChainHop} />
+                <ChainHopSection title="第二层代理" hop="second" form={chainEditForm} updateChainHop={updateChainHop} />
+              </>
+            )}
           </div>
         ) : (
           <FormItem label="代理配置" required>

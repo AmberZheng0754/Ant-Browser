@@ -1,3 +1,4 @@
+import { chainRoute, parsePoolChain } from './poolChain'
 import yaml from 'js-yaml'
 import type { BrowserProxy, BrowserProxyVirtualGroup } from '../../types'
 import type { ClashProxy, ImportCandidate, ProxyDisplayInfo } from './helpers.types'
@@ -14,10 +15,12 @@ export function ensureBuiltinProxies(proxies: BrowserProxy[]): BrowserProxy[] {
   return result
 }
 
-export function parseProxyInfo(proxyConfig: string): { type: string; server: string; port: number } {
+export function parseProxyInfo(proxyConfig: string, pool: BrowserProxy[] = []): { type: string; server: string; port: number } {
   const cfg = proxyConfig.trim()
   if (cfg === 'direct://') return { type: 'direct', server: '-', port: 0 }
 
+  const refs = parsePoolChain(cfg)
+  if (refs) return { type: '链式', server: pool.length ? chainRoute(refs, pool) : '已导入节点', port: 0 }
   const chain = parseChainSocks5Config(cfg)
   if (chain) {
     const firstHop = `${chain.first.server}:${chain.first.port}`
@@ -59,7 +62,7 @@ export function parseProxyInfo(proxyConfig: string): { type: string; server: str
 
 export function toDisplayList(proxies: BrowserProxy[]): ProxyDisplayInfo[] {
   return proxies.map((proxy) => {
-    const info = parseProxyInfo(proxy.proxyConfig)
+    const info = parseProxyInfo(proxy.proxyConfig, proxies)
     return {
       proxyId: proxy.proxyId,
       proxyName: proxy.proxyName,
@@ -234,9 +237,9 @@ export function buildImportCandidatesFromClash(parsedProxies: ClashProxy[], pref
   }))
 }
 
-export function buildImportPreview(candidates: ImportCandidate[], groupName: string): ProxyDisplayInfo[] {
+export function buildImportPreview(candidates: ImportCandidate[], groupName: string, pool: BrowserProxy[] = []): ProxyDisplayInfo[] {
   return candidates.map((candidate, index) => {
-    const info = parseProxyInfo(candidate.proxyConfig)
+    const info = parseProxyInfo(candidate.proxyConfig, pool)
     return {
       proxyId: `preview-${index}`,
       proxyName: candidate.proxyName,

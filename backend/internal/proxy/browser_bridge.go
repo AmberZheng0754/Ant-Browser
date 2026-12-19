@@ -44,6 +44,10 @@ func buildDirectProxyBridgeOutbound(src string) (map[string]interface{}, bool, e
 }
 
 func parseDirectProxyBridgeSpec(src string) (*directProxyBridgeSpec, error) {
+	return parseStandardBridgeSpec(src, true)
+}
+
+func parseStandardBridgeSpec(src string, authOnly bool) (*directProxyBridgeSpec, error) {
 	raw := strings.TrimSpace(src)
 	if raw == "" {
 		return nil, nil
@@ -61,11 +65,11 @@ func parseDirectProxyBridgeSpec(src string) (*directProxyBridgeSpec, error) {
 	scheme := strings.ToLower(strings.TrimSpace(parsed.Scheme))
 	switch scheme {
 	case "socks5", "http", "https":
-		if parsed.User == nil {
+		if authOnly && parsed.User == nil {
 			return nil, nil
 		}
 		username := strings.TrimSpace(parsed.User.Username())
-		if username == "" {
+		if authOnly && username == "" {
 			return nil, nil
 		}
 		server := strings.TrimSpace(parsed.Hostname())

@@ -96,6 +96,42 @@ func BuildProxyDiagnostic(proxyConfig string, proxies []config.BrowserProxy, pro
 	}
 	// 与 ensureNodeBridge 同口径计算桥接 DNS，否则诊断里的 NodeKey/Runtime 会指向错误目录
 	dnsServers := BridgeDNSServers(options.Config, src, proxies, proxyId)
+	if isPoolChain(src) {
+		c, err := resolvePoolChain(src, proxies, proxyId)
+		if err != nil {
+			result.Errors = append(result.Errors, err.Error())
+			return result
+		}
+		nodes, err := c.build(resolution.Kernel)
+		if err != nil {
+			result.Errors = append(result.Errors, err.Error())
+			return result
+		}
+		result.Engine = resolution.Kernel
+		result.NodeKey = PoolBridgeKey(src, dnsServers, resolution.Kernel, proxies)
+		result.Outbounds = []interface{}{sanitizeDiagnosticMap(nodes[0]), sanitizeDiagnosticMap(nodes[1])}
+		result.Ok = true
+		switch result.Engine {
+		case ProxyKernelXray:
+			result.Inbound = buildXrayDiagnosticInbound()
+			result.Routes = []interface{}{map[string]any{"type": "field", "inboundTag": []string{"socks-in"}, "outboundTag": "second-hop"}}
+			if m := options.XrayMgr; m != nil {
+				result.Runtime = buildRuntimeDiagnostic(m.resolveWorkdir(result.NodeKey), "xray-config.json", "xray-stderr.log", "", "xray-error.log")
+				fillXrayBridgeState(m, result.NodeKey, &result.Runtime)
+			}
+		case ProxyKernelSingBox:
+			if m := options.SingBoxMgr; m != nil {
+				result.Runtime = buildRuntimeDiagnostic(m.resolveWorkdir(result.NodeKey), "singbox-config.json", "singbox-stderr.log", "singbox.log", "")
+				fillSingBoxBridgeState(m, result.NodeKey, &result.Runtime)
+			}
+		case ProxyKernelMihomo:
+			if m := options.ClashMgr; m != nil {
+				result.Runtime = buildRuntimeDiagnostic(m.resolveMihomoWorkdir(result.NodeKey), "mihomo-config.yaml", "mihomo-stderr.log", "", "")
+				fillMihomoBridgeState(m, result.NodeKey, &result.Runtime)
+			}
+		}
+		return result
+	}
 	switch resolution.Kernel {
 	case ProxyKernelMihomo:
 		buildMihomoDiagnostic(src, dnsServers, options.ClashMgr, &result)
@@ -351,6 +387,10 @@ func sanitizeDiagnosticValue(value interface{}) interface{} {
 
 func isSensitiveDiagnosticKey(key string) bool {
 	key = strings.ToLower(strings.TrimSpace(key))
+	switch key {
+	case "pass", "uuid", "id", "psk", "pre-shared-key", "user", "username":
+		return true
+	}
 	return strings.Contains(key, "password") || strings.Contains(key, "passwd") || strings.Contains(key, "private") || strings.Contains(key, "token") || strings.Contains(key, "auth")
 }
 

@@ -1,6 +1,7 @@
+import { PoolChainFields } from './PoolChainFields'
 import { Button, FormItem, Input, Modal, Select, Table, Textarea } from '../../../../shared/components'
 import type { TableColumn } from '../../../../shared/components/Table'
-import type { ProxyIPHealthResult } from '../../types'
+import type { BrowserProxy, ProxyIPHealthResult } from '../../types'
 
 import {
   type ChainImportForm,
@@ -105,6 +106,7 @@ interface ProxyPoolEditModalProps {
   saving: boolean
   groups: string[]
   editForm: ProxyEditFormValue
+  pool: BrowserProxy[]
   chainEditMode: boolean
   chainEditForm: ChainImportForm
   directEditMode: boolean
@@ -122,6 +124,7 @@ export function ProxyPoolEditModal({
   saving,
   groups,
   editForm,
+  pool,
   chainEditMode,
   chainEditForm,
   directEditMode,
@@ -206,92 +209,99 @@ export function ProxyPoolEditModal({
                 placeholder="留空自动分配"
               />
             </FormItem>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第一层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainEditForm.first.protocol}
-                    onChange={(event) => onChainEditHopChange('first', 'protocol', event.target.value)}
-                    options={[
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainEditForm.first.server}
-                    onChange={(event) => onChainEditHopChange('first', 'server', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainEditForm.first.port}
-                    onChange={(event) => onChainEditHopChange('first', 'port', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    value={chainEditForm.first.username}
-                    onChange={(event) => onChainEditHopChange('first', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="密码（可选）">
-                  <Input
-                    type="password"
-                    value={chainEditForm.first.password}
-                    onChange={(event) => onChainEditHopChange('first', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
-            <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
-              <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第二层代理</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormItem label="协议">
-                  <Select
-                    value={chainEditForm.second.protocol}
-                    onChange={(event) => onChainEditHopChange('second', 'protocol', event.target.value)}
-                    options={[
-                      { value: 'http', label: 'HTTP' },
-                      { value: 'socks5', label: 'SOCKS5' },
-                    ]}
-                  />
-                </FormItem>
-                <FormItem label="代理地址" required>
-                  <Input
-                    value={chainEditForm.second.server}
-                    onChange={(event) => onChainEditHopChange('second', 'server', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="代理端口" required>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={chainEditForm.second.port}
-                    onChange={(event) => onChainEditHopChange('second', 'port', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="账号（可选）">
-                  <Input
-                    value={chainEditForm.second.username}
-                    onChange={(event) => onChainEditHopChange('second', 'username', event.target.value)}
-                  />
-                </FormItem>
-                <FormItem label="密码（可选）">
-                  <Input
-                    type="password"
-                    value={chainEditForm.second.password}
-                    onChange={(event) => onChainEditHopChange('second', 'password', event.target.value)}
-                  />
-                </FormItem>
-              </div>
-            </div>
+            {chainEditForm.refs ? (
+              <PoolChainFields pool={pool} form={{ ...chainEditForm, ...chainEditForm.refs }}
+                onChange={patch => onChainEditFormChange({ refs: { ...chainEditForm.refs!, ...patch } })} />
+            ) : (
+              <>
+                <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
+                  <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第一层代理</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <FormItem label="协议">
+                      <Select
+                        value={chainEditForm.first.protocol}
+                        onChange={(event) => onChainEditHopChange('first', 'protocol', event.target.value)}
+                        options={[
+                          { value: 'http', label: 'HTTP' },
+                          { value: 'socks5', label: 'SOCKS5' },
+                        ]}
+                      />
+                    </FormItem>
+                    <FormItem label="代理地址" required>
+                      <Input
+                        value={chainEditForm.first.server}
+                        onChange={(event) => onChainEditHopChange('first', 'server', event.target.value)}
+                      />
+                    </FormItem>
+                    <FormItem label="代理端口" required>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={chainEditForm.first.port}
+                        onChange={(event) => onChainEditHopChange('first', 'port', event.target.value)}
+                      />
+                    </FormItem>
+                    <FormItem label="账号（可选）">
+                      <Input
+                        value={chainEditForm.first.username}
+                        onChange={(event) => onChainEditHopChange('first', 'username', event.target.value)}
+                      />
+                    </FormItem>
+                    <FormItem label="密码（可选）">
+                      <Input
+                        type="password"
+                        value={chainEditForm.first.password}
+                        onChange={(event) => onChainEditHopChange('first', 'password', event.target.value)}
+                      />
+                    </FormItem>
+                  </div>
+                </div>
+                <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
+                  <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第二层代理</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <FormItem label="协议">
+                      <Select
+                        value={chainEditForm.second.protocol}
+                        onChange={(event) => onChainEditHopChange('second', 'protocol', event.target.value)}
+                        options={[
+                          { value: 'http', label: 'HTTP' },
+                          { value: 'socks5', label: 'SOCKS5' },
+                        ]}
+                      />
+                    </FormItem>
+                    <FormItem label="代理地址" required>
+                      <Input
+                        value={chainEditForm.second.server}
+                        onChange={(event) => onChainEditHopChange('second', 'server', event.target.value)}
+                      />
+                    </FormItem>
+                    <FormItem label="代理端口" required>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={chainEditForm.second.port}
+                        onChange={(event) => onChainEditHopChange('second', 'port', event.target.value)}
+                      />
+                    </FormItem>
+                    <FormItem label="账号（可选）">
+                      <Input
+                        value={chainEditForm.second.username}
+                        onChange={(event) => onChainEditHopChange('second', 'username', event.target.value)}
+                      />
+                    </FormItem>
+                    <FormItem label="密码（可选）">
+                      <Input
+                        type="password"
+                        value={chainEditForm.second.password}
+                        onChange={(event) => onChainEditHopChange('second', 'password', event.target.value)}
+                      />
+                    </FormItem>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         ) : directEditMode ? (
           <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">

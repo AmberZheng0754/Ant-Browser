@@ -46,25 +46,8 @@ const directLines = `http://账号:密码@gw.example.com:8080
 https://账号:密码@gw.example.com:8443
 socks5://账号:密码@ep.example.com:6616`
 
-const ipflyJSON = `{
-  "name": "IPFLY-落地",
-  "group": "",
-  "localPort": "",
-  "first": {
-    "protocol": "socks5",
-    "server": "127.0.0.1",
-    "port": "7890",
-    "username": "",
-    "password": ""
-  },
-  "second": {
-    "protocol": "socks5",
-    "server": "ep.ipflygates.com",
-    "port": "6616",
-    "username": "IPFLY账号",
-    "password": "IPFLY密码"
-  }
-}`
+const ipflyLines = `socks5://127.0.0.1:7890
+socks5://账号:密码@ep.ipflygates.com:6616`
 
 export function ProxyPoolUsageGuideModal({ open, onClose }: ProxyPoolUsageGuideModalProps) {
   const [activeTab, setActiveTab] = useState<UsageGuideTab>('ipfly')
@@ -87,12 +70,12 @@ export function ProxyPoolUsageGuideModal({ open, onClose }: ProxyPoolUsageGuideM
                 type="button"
                 onClick={() => setActiveTab(tab.value)}
                 className={active
-                  ? 'rounded-xl bg-[var(--color-text-primary)] px-4 py-3 text-left text-white shadow-sm'
+                  ? 'rounded-xl bg-[var(--color-text-primary)] px-4 py-3 text-left text-[var(--color-text-inverse)] shadow-sm'
                   : 'rounded-xl px-4 py-3 text-left text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-primary)] hover:text-[var(--color-text-primary)]'
                 }
               >
                 <span className="block text-sm font-semibold">{tab.label}</span>
-                <span className={active ? 'mt-1 block text-xs text-white/75' : 'mt-1 block text-xs text-[var(--color-text-muted)]'}>{tab.hint}</span>
+                <span className={active ? 'mt-1 block text-xs opacity-90' : 'mt-1 block text-xs text-[var(--color-text-muted)]'}>{tab.hint}</span>
               </button>
             )
           })}
@@ -185,7 +168,7 @@ function IPFLYGuide() {
               type="button"
               onClick={() => setActiveDetailTab(tab.value)}
               className={active
-                ? 'rounded-full bg-[var(--color-text-primary)] px-3 py-1.5 text-left text-white shadow-sm'
+                ? 'rounded-full bg-[var(--color-text-primary)] px-3 py-1.5 text-left text-[var(--color-text-inverse)] shadow-sm'
                 : 'rounded-full border border-[var(--color-border-muted)] bg-[var(--color-bg-primary)] px-3 py-1.5 text-left text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }
             >
@@ -200,12 +183,12 @@ function IPFLYGuide() {
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
         <div className="text-sm font-semibold">IPFLY 在大陆网络下使用链式代理落地</div>
         <div className="mt-2 text-xs leading-5">
-          第一层填本机 VPN / Mihomo 出口，第二层填 IPFLY 网关。流量路径：浏览器 → xray → 本机 VPN → IPFLY → 目标网站。
+          先在 HTTP / SOCKS5 中批量导入下方两个地址，再打开链式代理，依次选择本机入口和 IPFLY 出口。入口也可以使用已导入的订阅节点。
         </div>
       </div>
       <div className="grid gap-3 lg:grid-cols-4">
         <GuideCard title="1. 开本机 VPN" text="确认 127.0.0.1:7890 可出海外。" />
-        <GuideCard title="2. 导入链式代理" text="第一层填本机出口，第二层填 IPFLY。" />
+        <GuideCard title="2. 选择两跳" text="入口选本机代理，出口选 IPFLY。" />
         <GuideCard title="3. 调检测超时" text="测速目标 timeoutMs 建议 10000。" />
         <GuideCard title="4. 绑定浏览器" text="IP 健康通过后再分配给实例。" />
       </div>
@@ -216,7 +199,7 @@ function IPFLYGuide() {
           <div className="font-mono">第二层：socks5://账号:密码@ep.ipflygates.com:6616</div>
           <div className="mt-2">账号密码用 IPFLY 后台给出的值替换。</div>
         </div>
-        <CodeBlock value={ipflyJSON} />
+        <CodeBlock value={ipflyLines} />
       </div>
         </>
       )}
