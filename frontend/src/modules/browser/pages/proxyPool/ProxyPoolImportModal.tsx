@@ -236,7 +236,7 @@ export function ProxyPoolImportModal({
                 />
               </FormItem>
             </div>
-            <FormItem label="文本辅助（可选）" hint="支持单个 JSON、JSON 数组，或多行 http:// / https:// / socks5://，每行一个">
+            <FormItem label="文本辅助（可选）" hint="支持 JSON 或每行一个 HTTP、HTTPS、SOCKS5 地址，可直接粘贴 socks:// 分享链接">
               <Textarea
                 value={directImportText}
                 onChange={(event) => onDirectImportTextChange(event.target.value)}

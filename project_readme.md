@@ -24,6 +24,12 @@
 - 全仓 Go 测试通过。Xray、sing-box、Mihomo 分别通过四跳本地 CONNECT 实测，各跳只接受预期下一跳。无头 Chrome 使用模拟节点验证双向拖动、键盘排序、模糊筛选、去重、删除、旧配置读取、保存回显，以及 16 层配置和自定义命名。预览见 `publish/output/chain-r3.png`。
 - Windows x64 已同步到本机 software 下的安装版，已校验 SHA-256 与内嵌前端文件。旧主程序备份在 `publish/output/ant-chrome-software-r2.exe.bak`。同步时保留了运行中的进程，完全退出再启动生效。
 
+### R4 · SOCKS 分享链接
+
+- 两个导入入口共用 helpers.direct.ts。对携带 Base64 或 Base64URL 认证信息的 SOCKS 分享链接，解析第一个冒号两侧的账号和密码，保留密码中的等号、冒号与特殊字符。读取片段中的节点显示名，兼容转义的协议头。普通账号密码格式沿用原逻辑。
+- Node 24 执行 `node --test frontend/scripts/socks-import.test.mjs`，三项回归测试通过。验证了原链接与修复后节点的配置一致，现有节点保留 ID，单节点和链路均在应用内测速成功。不会批量迁移已保存的配置。
+- 已通过前端构建和 Windows x64 编译，同步至安装目录并核对哈希。R3 主程序备份在 `publish/output/ant-chrome-software-r3.exe.bak`。更新导入界面需完全退出后重启，当前节点修正即时生效。
+
 ## 本机更新约定
 
 后续每次交付更新，都要在完成测试和 Windows 打包后同步到本机 software 下的 Ant Browser 安装版。通过 Windows 卸载项 AntBrowser 的 InstallLocation 和运行进程路径核对目标，避免只更新 publish/output 的便携目录。先备份上一版主程序，默认仅原子替换 ant-chrome.exe，校验文件哈希。保留配置、数据、内核和卸载程序，不强制终止运行实例。记录是否仍需从托盘完全退出后重新打开。

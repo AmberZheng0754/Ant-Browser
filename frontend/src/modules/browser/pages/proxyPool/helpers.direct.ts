@@ -48,18 +48,40 @@ function normalizeDirectProtocol(raw: unknown): DirectImportForm['protocol'] {
   throw new Error('protocol 仅支持 http / https / socks5')
 }
 
+// Some SOCKS share links carry Base64(user:password) before @. Decode
+// before URL parsing because a standard Base64 token can contain a slash.
+function expandSocksCredentials(url: string): string {
+  return url.replace(/^socks5:\/\/([a-z0-9+/_=%-]+)@/i, (original, token: string) => {
+    try {
+      const encoded = decodeURIComponent(token).replace(/-/g, '+').replace(/_/g, '/')
+      if (!/^[a-z0-9+/]+={0,2}$/i.test(encoded)) return original
+      const binary = atob(encoded)
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0))
+      const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      const colon = decoded.indexOf(':')
+      if (colon < 1 || colon === decoded.length - 1 || /[\x00-\x1f\x7f]/.test(decoded)) return original
+      const user = encodeURIComponent(decoded.slice(0, colon))
+      const pass = encodeURIComponent(decoded.slice(colon + 1))
+      return 'socks5://' + user + ':' + pass + '@'
+    } catch {
+      // Ordinary username-only URLs are still valid.
+      return original
+    }
+  })
+}
+
 export function parseDirectProxyURL(raw: string): DirectImportForm {
-  const normalized = normalizeDirectProxyConfig(raw)
+  const normalized = normalizeDirectProxyConfig(raw.trim().replace(/^(socks5?)\\:\/\//i, '$1://'))
   if (!normalized) {
     throw new Error('请输入标准代理地址')
   }
   if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(normalized)) {
-    throw new Error('单行文本需要包含协议头，需要包含协议头')
+    throw new Error('单行文本需要包含协议头')
   }
 
   let parsedURL: URL
   try {
-    parsedURL = new URL(normalized)
+    parsedURL = new URL(expandSocksCredentials(normalized))
   } catch {
     throw new Error('单行代理文本格式无效')
   }
@@ -75,8 +97,13 @@ export function parseDirectProxyURL(raw: string): DirectImportForm {
     throw new Error('代理地址缺少有效端口')
   }
 
+  let proxyName = ''
+  if (protocol === 'socks5' && parsedURL.hash) {
+    const name = parsedURL.hash.slice(1)
+    try { proxyName = decodeURIComponent(name) } catch { proxyName = name }
+  }
   return {
-    proxyName: '',
+    proxyName,
     protocol,
     server,
     port: String(port),
